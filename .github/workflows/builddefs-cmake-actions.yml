@@ -1,0 +1,64 @@
+mkdir -p .github/workflows
+cat > .github/workflows/builddefs-cmake-actions.yml << 'EOF'
+name: Builddefs-CMake CI
+on:
+  push:
+    branches:
+      - master
+      - develop
+    tags:
+      - '**'
+      - '!master'
+      - '!develop'
+
+permissions:
+  contents: write
+
+# one run at a time per branch/tag : the rolling master/develop releases are deleted then recreated
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  tag_version: ${{ github.ref_name }}
+
+jobs:
+  exec-ci:
+    runs-on: ubuntu-latest
+    steps:
+
+    # Checkout
+    - name: checkout bd/cmake
+      uses: actions/checkout@v4
+      with:
+        path: builddefs-cmake
+
+    # Package : builddefs-cmake/ folder without git/CI files
+    - name: Package
+      run: |
+        mkdir -p builddefs-cmake-package
+        cp -r builddefs-cmake builddefs-cmake-package/
+        rm -rf builddefs-cmake-package/builddefs-cmake/.git builddefs-cmake-package/builddefs-cmake/.github
+        cd builddefs-cmake-package && zip -r -y ../builddefs-cmake-package.zip builddefs-cmake
+
+    # Internal artefact
+    - name: Internal Artefact
+      uses: actions/upload-artifact@v4
+      with:
+        name: builddefs-cmake-package
+        path: builddefs-cmake-package
+
+    # Delete previous release (and the rolling master/develop tag), then release current version
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        cleanup=""
+        if [ "$GITHUB_REF_TYPE" = "branch" ]; then cleanup="--cleanup-tag"; fi
+        gh release delete "$tag_version" --repo "$GITHUB_REPOSITORY" --yes $cleanup || true
+        gh release create "$tag_version" builddefs-cmake-package.zip \
+          --repo "$GITHUB_REPOSITORY" \
+          --target "$GITHUB_SHA" \
+          --prerelease \
+          --title "builddefs-cmake-$tag_version" \
+          --notes "builddefs-cmake $tag_version (${GITHUB_SHA::7})"
+EOF
