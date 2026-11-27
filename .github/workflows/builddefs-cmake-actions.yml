@@ -1,5 +1,3 @@
-mkdir -p .github/workflows
-cat > .github/workflows/builddefs-cmake-actions.yml << 'EOF'
 name: Builddefs-CMake CI
 on:
   push:
@@ -61,4 +59,3 @@ jobs:
           --prerelease \
           --title "builddefs-cmake-$tag_version" \
           --notes "builddefs-cmake $tag_version (${GITHUB_SHA::7})"
-EOF
